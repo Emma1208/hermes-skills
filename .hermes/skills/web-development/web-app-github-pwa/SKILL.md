@@ -1,7 +1,7 @@
 ---
 name: web-app-github-pwa
 description: "Déployer une application web statique (HTML/JS) sur GitHub avec une base de données JSON (bdd.json) synchronisée par PAT, GitHub Pages et installation PWA sur mobile."
-version: 1.3.0
+version: 1.5.0
 author: Hermes Agent (pour Emmanuel)
 license: MIT
 platforms: [linux, android, termux]
@@ -52,7 +52,7 @@ Toujours passer par un **script fichier** (`write_file` puis `bash`) pour ne jam
   1. `push()` doit **aligner le `ts` local** sur celui envoyé (`lastLocalTs = ts` + `state.ts = ts` via `__gcSetTs`). Sinon le `pull()` auto voit « distant plus récent » et écrase les saisies non envoyées.
   2. Un drapeau `dirty` doit empêcher `pull()` de remplacer l'état local tant qu'une modification n'est pas poussée.
   3. `schedulePush()` ne doit **pas** faire `clearTimeout` à chaque frappe : garder le premier timer (`if (timer) return`) sinon rien n'est jamais envoyé.
-  4. En cas d'échec réseau, garder les données locales et l'indiquer dans le message de statut.
+  4. En cas d'échec réseau, garder les données locales et l'indiquer dans le message de statut — **et remettre `dirty = false`**, sinon le drapeau reste vrai pour toujours et le `pull()` automatique ne chargera jamais les données de l'autre navigateur (signal réel : « deux navigateurs différents, les données ne sont pas retrouvées »). La garde `dirty` ne doit jamais faire partie du `pull()` : la comparaison des `ts` suffit. Voir `references/oauth-multiuser.md`.
 - `api.github.com` renvoie `Access-Control-Allow-Origin: *` → fonctionne depuis `file://` et depuis Pages. Ne jamais mettre le PAT en dur dans le HTML.
 - **Quand l'utilisateur ne veut plus saisir son PAT** : passer par un proxy Cloudflare Worker qui détient le secret `GH_TOKEN` et les apps n'envoient qu'une `X-App-Key`. Voir `references/pat-proxy-worker.md` (code court obligatoire sur éditeur mobile, deux styles de pont, ordre de vérification GET/PUT avant déploiement).
 
@@ -95,6 +95,7 @@ Quand l'utilisateur renvoie une version modifiée d'une app déjà en ligne :
 - `references/backup-convention.md` — message « S » = backup auto skills+mémoire vers hermes-skills ; recréer `backup_skills_memory.py` s'il manque après migration.
 - `references/tab-design-transplant.md` — remplacer l'UI d'un onglet par un design fourni sans casser les données : étendre `FIELDS` au lieu de renommer les clés, préserver `compute()`, piège des patchs appliqués sur des copies périmées, impression A3 isolée.
 - `references/pat-proxy-worker.md` — cacher le PAT derrière un Cloudflare Worker : code court pour mobile, secrets `GH_TOKEN`/`APP_KEY`, deux styles de pont, vérification GET/PUT avant de brancher les apps.
+- `references/oauth-multiuser.md` — un jeu de données isolé par utilisateur via GitHub OAuth (sans facturation), deux dépôts code/données, piège du drapeau `dirty` qui bloque la synchro entre navigateurs, migration depuis `bdd.json`, et passerelle Auth0 pour un bouton Google plus tard.
 
 ## Dépôt opérationnel (décision utilisateur)
 Quand l'utilisateur désigne un dépôt opérationnel, **ne travailler que là**. Cas réel : `gestion-de-classe-operationnel` remplace `gestion-de-classe`. Si un fichier à modifier doit être renvoyé par l'utilisateur, livrer un **ZIP contenant `index.html`** (nom exact du dépôt). Si un document n'arrive pas (« could not be downloaded »), demander le contenu — ne jamais inventer ce que « ceci » devait être.
@@ -102,6 +103,7 @@ Quand l'utilisateur désigne un dépôt opérationnel, **ne travailler que là**
 ## Pièges rencontrés
 - **Casse des noms de fichiers** : GitHub est sensible à la casse. Une app envoyée pointait vers `BDD.json` alors que le dépôt contenait `bdd.json` → l'app aurait créé un second fichier et perdu la synchro. Harmoniser TOUJOURS les références (`grep -o 'BDD.json'`) vers le nom réel du fichier avant déploiement. Si un fichier parasite existe déjà et contient de vraies données, les **fusionner** dans le fichier canonique avant de corriger les références, et garder le parasite comme copie de sécurité.
 - **Patch de `push()` : surveiller le `try {`** — un remplacement de bloc peut avaler le `try` d'origine ; `node --check` donne alors `SyntaxError: Unexpected token 'catch'`. Voir `references/sync-data-loss.md`.
+- **Ne jamais patcher une copie périmée** : quand plusieurs scripts de patch s'enchaînent, re-télécharger le fichier source depuis le dépôt avant d'appliquer un nouveau lot, puis vérifier chaque marqueur (`assert`). Cas réel : `head()` restait l'ancienne version alors que le reste était modifié, parce que les scripts travaillaient sur des copies successives. Contrôler la taille et `grep` des marqueurs avant de déployer.
 - **Point d'ancrage pour patcher le HTML** : ne jamais chercher un élément généré par JS (ex. `<nav id="nav"></nav>` rempli par `$("#nav").innerHTML=...`). Cibler du HTML statique (`<main class="wrap">`, `</body>`). Un script Python qui échoue avant `write()` laisse le fichier intact — corriger l'ancrage et relancer.
 - **API `/contents`** : ne contient pas le `content` des fichiers, seulement les métadonnées. Pour copier un dépôt, passer par `download_url` — voir `references/operational-repo.md`.
 - Messages WhatsApp tronqués → demander la fin en plusieurs messages.
@@ -120,5 +122,6 @@ Quand l'utilisateur désigne un dépôt opérationnel, **ne travailler que là**
 - L'utilisateur accorde des approbations globales (« toujours approuvé ») : ne pas redemander à chaque fois ; regrouper le travail dans des scripts et rapporter à la fin. Respecter toute interruption explicite.
 
 ## Sécurité
-- PAT saisi par l'utilisateur dans le navigateur, stocké dans `localStorage` (à ressaisir par appareil).
+- Deux modes : (a) PAT saisi dans le navigateur et stocké dans `localStorage` (à ressaisir par appareil) ; (b) **mode recommandé** : PAT caché dans le secret `GH_TOKEN` d'un Cloudflare Worker, apps munies d'une simple `X-App-Key` — plus rien à saisir côté utilisateur (voir `references/pat-proxy-worker.md`).
 - Rappeler de révoquer/régénérer les tokens collés en clair dans une conversation : https://github.com/settings/tokens
+- Sur un nouvel appareil, penser à vider le cache / forcer le rechargement : un service worker peut servir l'ancienne version de l'app (ancien champ PAT ou ancien code de synchro).
