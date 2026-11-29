@@ -32,6 +32,8 @@ Emmanuel KAKESA MUDIMBA (Kinshasa, RDC). Analyst by training, teacher at Complex
 - **Downloaded document failed ("[document could not be downloaded]"):** do NOT guess what "ceci" was supposed to be. Ask him to paste the content or resend the file.
 - When he says "je n'arrive pas à le télécharger" / "tu m'a envoyé ça où" → just re-send or give a fresh link, no re-explanation.
 - **Legibility:** body text at 13pt minimum on phone. Mirror HIS reference doc structure/section order rather than imposing a new one. Read sent .docx via unzip → word/document.xml.
+- **UI density:** he rejects cramped all-in-one tables ("c'est trop condensé"). Prefer ONE view at a time via a selector (e.g. 1er semestre / 2ème semestre / Année complète), default to the most useful view, and make the preview match his reference document's look. Big tap targets on mobile; keep the dense full table only for print. When he asks for an "option d'affichage", implement exactly that selector — do NOT substitute a different feature (e.g. a per-student entry form) and do not self-report it as done ("Tu n'as rien fait" followed).
+- **"Mets tout en HTML importable":** deliver ONE complete ready-to-import file as an attachment (MEDIA:) with the exact repo filename, not a set of instructions or scattered snippets. If he then says "donne moi le code ici", paste that same full file in the message.
 
 ## Autonomy vs risk ("ideal but don't lose yourself")
 - "fait ce qui est idéal mais juste sans risques de te perdre" = MAXIMUM autonomous action, but never take an action that could wipe memory, config, or the running agent.
