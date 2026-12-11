@@ -1,7 +1,7 @@
 ---
 name: web-app-github-pwa
 description: "Déployer une application web statique (HTML/JS) sur GitHub avec une base de données JSON (bdd.json) synchronisée par PAT, GitHub Pages et installation PWA sur mobile."
-version: 1.8.0
+version: 1.9.0
 author: Hermes Agent (pour Emmanuel)
 license: MIT
 platforms: [linux, android, termux]
@@ -80,6 +80,19 @@ Quand l'utilisateur renvoie une version modifiée d'une app déjà en ligne :
 - Tester réellement GET/PUT `bdd.json` avec le PAT, avec le `sha`, puis restaurer le fichier à son état initial.
 - Confirmer : CORS `*`, titre distant correct, tous les fichiers PWA en HTTP 200 avec le bon MIME.
 
+### 6b. Déploiement en un clic depuis une bibliothèque de fichiers (implémentation validée)
+
+Contexte : `Emma1208/gestion-fichiers-pwa` conserve des fichiers HTML/TXT dans IndexedDB ; chaque fichier HTML porte un bouton **Déployer** qui publie l'application complète sans quitter la page. Réutilisable tel quel.
+
+- **Créer le dépôt** : `POST /user/repos` avec `{name, private:false, auto_init:true}`. `auto_init` est indispensable : sans commit initial, `PUT /contents/...` échoue sur une branche inexistante. Un 422 signifie que le nom est déjà pris.
+- **Fichiers poussés** : `index.html` (contenu + injection), `data.json`, `manifest.json`, `sw.js`, `gfsync.js`, `icon-192.png`, `icon-512.png` (récupérées depuis l'origine de l'app, jamais depuis un CDN).
+- **Injection** : `<link rel="manifest">` + `<meta name="theme-color">` avant `</head>`, puis `<script src="gfsync.js" defer>` et l'enregistrement du SW avant `</body>`. Si la balise manque, concaténer.
+- **`data.json`** : `{files:[], data:{}, updatedAt:null, version:1}`. Les binaires vont dans `files[]` sous `{name, type, size, content:<base64>}`.
+- **`gfsync.js`** (module autonome, ~9 Ko) : barre flottante « GitHub » avec dépôt, jeton, Charger, Enregistrer, Ajouter un fichier ; API `window.GFSync.{data, pull, push, addFile, getFile, config, onChange}` ; événement `gfsync:data`. Il déduit `owner/repo` de `location.hostname` + premier segment du chemin et ne garde que le PAT dans `localStorage`.
+- **Pages** : `POST /repos/{owner}/{repo}/pages {source:{branch,path:'/'}}` après les uploads ; ignorer 409. URL finale : `https://<owner>.github.io/<repo>/`.
+- **Coffre** : code à 4 chiffres uniquement (PBKDF2 600k + AES-GCM), `usePin:true` dans le méta du coffre. Garder la lecture des anciens coffres à phrase (`usePin:false`) pour ne pas verrouiller les données existantes ; le champ phrase reste masqué sauf pour ces coffres.
+- **Pièges vérifiés** : `btoa(JSON.stringify(...))` corrompt les accents et plante sur les emoji → encoder en UTF-8 puis base64. Les `Uint8Array` du coffre (sel, IV, ciphertext) doivent être sérialisés en base64, sinon `crypto.subtle.decrypt` échoue après un aller-retour JSON.
+
 ## Fichiers de support (linked_files)
 
 - `scripts/validate_html.sh <fichier.html>` — vérifie `</html>`, valide chaque bloc JS avec `node --check`, contrôle les références.
@@ -118,6 +131,8 @@ Quand l'utilisateur désigne un dépôt opérationnel, **ne travailler que là**
 - Token exposé dans une commande → blocage du scan ; passer par un fichier script.
 - Chrome headless sur Termux/PRoot : `udev_watcher` → SIGTRAP, NETLINK indisponible. Ne pas insister ; tester l'API directement avec curl à la place.
 - Org GitHub via `POST /user/organizations` → 404 définitif (route dépréciée) : un « domaine » GitHub gratuit passe par `<user>.github.io` ou une organisation créée manuellement avec compte vérifié.
+
+- **Injecter un `<script>` dans une chaîne JS** : un `</script>` littéral dans le source HTML termine le bloc et casse toute la page. Écrire `<\/script>` dans les chaînes qui construisent le HTML injecté.
 
 ## Préférences utilisateur ( vérifiées en session )
 - Répondre en français, de façon concise et actionnable, sans long récit de processus.
